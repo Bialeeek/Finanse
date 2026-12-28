@@ -43,6 +43,14 @@ label{font-size:12px;color:var(--mu);display:block}
 <div><label>Odłożono na konto oszczędnościowe (zł)</label><input id="sav" type="number" step="0.01" min="0"></div></div>
 <div class="g" id="kp"></div><div id="cats" style="margin-top:14px"></div></div>
 
+<div class="card"><h2>Szybkie dodawanie (wiele wydatków naraz)</h2>
+<p style="color:var(--mu);margin:0 0 8px;font-size:13px">Wybierz dzień w kalendarzu. Każdy wydatek w osobnej linijce: <b>kategoria kwota notatka</b>, np. <i>Jedzenie 45 biedronka</i>. Przed kwotą wpisz <b>+</b>, żeby dodać wpływ.</p>
+<textarea id="bulk" rows="4" style="width:100%" placeholder="Jedzenie 45 biedronka&#10;Transport 12,50 bilet&#10;Rachunki 180 prąd"></textarea>
+<div class="row" style="margin-top:8px"><button class="p" id="bulkgo">Dodaj wszystkie do wybranego dnia</button><small id="bmsg" style="color:var(--mu)"></small></div></div>
+<div class="card"><h2>Stałe wydatki (subskrypcje, czynsz)</h2>
+<p style="color:var(--mu);margin:0 0 8px;font-size:13px">Dodają się same w każdym miesiącu od bieżącego, w wybranym dniu. Usunięcie wpisu w jednym miesiącu nie przywraca go w tym miesiącu.</p>
+<div class="row"><input id="ra" type="number" step="0.01" min="0" placeholder="Kwota zł"><input id="rd" type="number" min="1" max="31" placeholder="Dzień" style="width:80px"><input id="rc" placeholder="Kategoria"><input id="rn" placeholder="Nazwa (np. Netflix)" style="flex:1;min-width:120px"><button id="rca">Dodaj stały</button></div>
+<div id="rl" style="margin-top:10px"></div></div>
 <div class="cols"><div class="card"><h2 id="mt"></h2><div class="cal" id="cal"></div></div>
 <div class="card"><h2 id="dt">Wybierz dzień</h2>
 <div class="row" id="fm" style="margin-bottom:8px"><select id="tp"><option value="out">Wydatek</option><option value="in">Wpływ (przelew)</option></select>
@@ -71,7 +79,7 @@ const DEFIN=["Przelew przychodzący","Wynagrodzenie","Zwrot","Inne wpływy"];
 function cats(t){const s=new Set(t=="in"?DEFIN:DEF);for(const k in D.exp)D.exp[k].forEach(e=>{if((e.t=="in")==(t=="in"))s.add(e.cat)});return[...s]}
 const esc=x=>String(x).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");
 function fillCats(){const cur=$("cs").value,l=cats($("tp").value);$("cs").innerHTML='<option value="">Wybierz kategorię…</option>'+l.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join("")+'<option value="__new">＋ Nowa kategoria…</option>';if(cur==""||cur=="__new"||l.includes(cur))$("cs").value=cur;$("ct").style.display=$("cs").value=="__new"?"":"none"}
-function render(){
+function render(){ensureRec();renderRec();
 $("yr").value=Y;$("mo").value=M;$("inc").value=D.inc[mk()]??"";$("sb").value=D.sb[mk()]??"";$("sav").value=D.sav[mk()]??"";
 fillCats();
 $("mt").textContent=MN[M]+" "+Y;
@@ -97,7 +105,7 @@ $("cal").onclick=e=>{const b=e.target.closest("[data-d]");if(b){S=+b.dataset.d;r
 $("add").onclick=()=>{const a=parseFloat($("am").value);if(!S||!(a>0))return;const k=dk(S);
 const tin=$("tp").value=="in";(D.exp[k]=D.exp[k]||[]).push({id:Date.now()+Math.random(),amt:a,t:tin?"in":"out",cat:($("cs").value=="__new"?$("ct").value.trim():$("cs").value)||(tin?"Przelew przychodzący":"Inne"),note:$("nt").value.trim()});
 $("am").value=$("ct").value=$("nt").value="";$("cs").value="";save();render();$("am").focus()};
-$("ls").onclick=e=>{const x=e.target.dataset.x;if(!x)return;const k=dk(S);D.exp[k]=D.exp[k].filter(i=>String(i.id)!==x);if(!D.exp[k].length)delete D.exp[k];save();render()};
+$("ls").onclick=e=>{const x=e.target.dataset.x;if(!x)return;const k=dk(S);const de=(D.exp[k]||[]).find(i=>String(i.id)===x);if(de&&de.rid){const rr=(D.rec||[]).find(r=>String(r.id)===String(de.rid));if(rr){rr.skip=(rr.skip||[]).concat(mk());push("_rec")}}D.exp[k]=D.exp[k].filter(i=>String(i.id)!==x);if(!D.exp[k].length)delete D.exp[k];save();render()};
 $("inc").oninput=()=>{D.inc[mk()]=+$("inc").value;save();render2()};
 $("sav").oninput=()=>{D.sav[mk()]=+$("sav").value;save();render2()};
 $("sb").oninput=()=>{D.sb[mk()]=+$("sb").value;save();render2()};
@@ -108,12 +116,12 @@ $("yr").onchange=()=>{const y=parseInt($("yr").value);if(y>1900&&y<3000){Y=y;S=n
 $("py").onclick=()=>{Y--;S=null;render()};$("ny").onclick=()=>{Y++;S=null;render()};
 $("ex").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(D)],{type:"application/json"}));a.download="finanse-kopia.json";a.click()};
 $("im").onclick=()=>$("fi").click();
-$("fi").onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const j=JSON.parse(r.result);D={inc:j.inc||{},sav:j.sav||{},sb:j.sb||{},exp:j.exp||{}};save(true);render()}catch(x){alert("Nieprawidłowy plik")}};r.readAsText(f)};
+$("fi").onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const j=JSON.parse(r.result);D={inc:j.inc||{},sav:j.sav||{},sb:j.sb||{},rec:j.rec||[],exp:j.exp||{}};save(true);push("_rec");render()}catch(x){alert("Nieprawidłowy plik")}};r.readAsText(f)};
 const SUPABASE_URL="https://knvrdrbqivpofhbksdkw.supabase.co",SUPABASE_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtudnJkcmJxaXZwb2ZoYmtzZGt3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU1NTExMjcsImV4cCI6MjExMTEyNzEyN30.P6FIQ4niScQs9UfBbuu9aPipksadwgj1pCAACRnbyzw";
 let sb=null,UID=null,ch=null,dirty=new Set(),busy=false,tm=null,lt=null;
 const setS=t=>{$("st").textContent=t};
 function months(){const s=new Set();["inc","sav","sb"].forEach(f=>Object.keys(D[f]).forEach(m=>s.add(m)));Object.keys(D.exp).forEach(k=>s.add(k.slice(0,7)));return[...s]}
-function mdoc(m){const o={inc:+D.inc[m]||0,sav:+D.sav[m]||0,sb:+D.sb[m]||0,exp:{}};for(const k in D.exp)if(k.startsWith(m+"-"))o.exp[k]=D.exp[k];return o}
+function mdoc(m){if(m=="_rec")return{rec:D.rec||[]};const o={inc:+D.inc[m]||0,sav:+D.sav[m]||0,sb:+D.sb[m]||0,exp:{}};for(const k in D.exp)if(k.startsWith(m+"-"))o.exp[k]=D.exp[k];return o}
 function wipe(m){for(const k in D.exp)if(k.startsWith(m+"-"))delete D.exp[k];delete D.inc[m];delete D.sav[m];delete D.sb[m]}
 function push(m){if(!sb||!UID)return;dirty.add(m);setS("Zapisywanie…");clearTimeout(tm);tm=setTimeout(flush,600)}
 async function flush(){if(busy){tm=setTimeout(flush,600);return}busy=true;
@@ -121,7 +129,7 @@ while(dirty.size){const m=[...dirty][0];dirty.delete(m);const{error}=await sb.fr
 busy=false;setS("☁ Zsynchronizowano")}
 async function load(){if(!UID)return;const{data,error}=await sb.from("months").select("month,data");if(error){setS("Błąd: "+error.message);return}
 let c=false;const seen=new Set();
-data.forEach(r=>{const m=r.month;seen.add(m);if(dirty.has(m))return;const before=JSON.stringify(mdoc(m));wipe(m);const x=r.data||{};if(x.inc)D.inc[m]=x.inc;if(x.sav)D.sav[m]=x.sav;if(x.sb)D.sb[m]=x.sb;Object.assign(D.exp,x.exp||{});if(JSON.stringify(mdoc(m))!=before)c=true});
+data.forEach(r=>{const m=r.month;if(m=="_rec"){if(!dirty.has("_rec")){const nr=JSON.stringify((r.data&&r.data.rec)||[]);if(nr!=JSON.stringify(D.rec||[])){D.rec=JSON.parse(nr);c=true}}return}seen.add(m);if(dirty.has(m))return;const before=JSON.stringify(mdoc(m));wipe(m);const x=r.data||{};if(x.inc)D.inc[m]=x.inc;if(x.sav)D.sav[m]=x.sav;if(x.sb)D.sb[m]=x.sb;Object.assign(D.exp,x.exp||{});if(JSON.stringify(mdoc(m))!=before)c=true});
 months().forEach(m=>{if(!seen.has(m)&&!dirty.has(m)){wipe(m);c=true}});
 if(c)render();if(!dirty.size&&!busy)setS("☁ Zsynchronizowano")}
 const later=()=>{clearTimeout(lt);lt=setTimeout(load,400)};
@@ -135,5 +143,42 @@ $("lo").onclick=()=>sb&&sb.auth.signOut();
 sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 sb.auth.onAuthStateChange((ev,s)=>{if(s&&s.user.id!==UID)enter(s);else if(!s&&UID)leave()});
 const{data}=await sb.auth.getSession();if(data.session&&data.session.user.id!==UID)enter(data.session)})();
+const setBulk=t=>{$("bmsg").textContent=t};
+function parseLine(line){
+ let s=line.trim();if(!s)return null;
+ let tin=false;if(s[0]=="+"){tin=true;s=s.slice(1).trim()}
+ const m=s.match(/(\d+(?:[.,]\d{1,2})?)\s*(zł|zl|pln)?/i);
+ if(!m)return{raw:line.trim(),amt:0};
+ const amt=parseFloat(m[1].replace(",","."));
+ let txt=(s.slice(0,m.index)+" "+s.slice(m.index+m[0].length)).replace(/\s+/g," ").trim();
+ let cat="";
+ for(const c of cats(tin?"in":"out").sort((a,b)=>b.length-a.length)){const i=txt.toLowerCase().indexOf(c.toLowerCase());if(i>=0){cat=c;txt=(txt.slice(0,i)+" "+txt.slice(i+c.length)).replace(/\s+/g," ").trim();break}}
+ if(!cat){const w=txt.split(" ");cat=w.shift()||"";txt=w.join(" ")}
+ if(!cat)cat=tin?"Przelew przychodzący":"Inne";
+ return{amt,t:tin?"in":"out",cat,note:txt,raw:line.trim()}
+}
+$("bulkgo").onclick=()=>{
+ if(!S)return setBulk("Najpierw wybierz dzień w kalendarzu.");
+ const ok=[],bad=[];
+ $("bulk").value.split("\n").forEach(l=>{const r=parseLine(l);if(!r)return;if(r.amt>0)ok.push(r);else bad.push(r.raw)});
+ if(!ok.length)return setBulk(bad.length?"Nie rozpoznano kwoty w: "+bad.join("; "):"Wpisz co najmniej jeden wydatek.");
+ const k=dk(S);(D.exp[k]=D.exp[k]||[]).push(...ok.map(r=>({id:Date.now()+Math.random(),amt:r.amt,t:r.t,cat:r.cat,note:r.note})));
+ $("bulk").value="";save();render();
+ setBulk("Dodano: "+ok.length+(bad.length?". Pominięto (brak kwoty): "+bad.join("; "):""));
+};
+function renderRec(){$("rl").innerHTML=(D.rec||[]).length?D.rec.map(r=>`<div class="li"><div>${esc(r.cat)} · dzień ${r.day}<br><small>${esc(r.note||"")}</small></div><div>${zl(r.amt)}<button class="x" data-r="${r.id}" title="Usuń stały wydatek">✕</button></div></div>`).join(""):'<p style="color:var(--mu)">Brak stałych wydatków.</p>'}
+function dim(m){const[y,mo]=m.split("-").map(Number);return new Date(y,mo,0).getDate()}
+function ensureRec(){const m=mk();let c=false;
+ (D.rec||[]).forEach(r=>{
+  if(m<r.from||(r.skip||[]).includes(m))return;
+  if(Object.keys(D.exp).some(k=>k.startsWith(m+"-")&&D.exp[k].some(e=>String(e.rid)===String(r.id))))return;
+  const k=m+"-"+p2(Math.min(r.day,dim(m)));
+  (D.exp[k]=D.exp[k]||[]).push({id:Date.now()+Math.random(),amt:r.amt,t:"out",cat:r.cat,note:r.note||"",rid:r.id});c=true});
+ if(c)save()}
+$("rca").onclick=()=>{const a=parseFloat($("ra").value),d=parseInt($("rd").value);if(!(a>0)||!(d>=1&&d<=31))return alert("Podaj kwotę i dzień od 1 do 31");
+ D.rec=(D.rec||[]).concat({id:Date.now()+Math.random(),amt:a,day:d,cat:$("rc").value.trim()||"Inne",note:$("rn").value.trim(),from:mk(),skip:[]});
+ $("ra").value=$("rd").value=$("rc").value=$("rn").value="";push("_rec");render()};
+$("rl").onclick=e=>{const id=e.target.dataset.r;if(!id)return;D.rec=(D.rec||[]).filter(r=>String(r.id)!==id);push("_rec");render()};
+
 render();
 </script></body></html>
